@@ -1,8 +1,10 @@
 """Costruzione dei dataset frame-level per tutti i match, con cache su disco."""
 from __future__ import annotations
 
+import hashlib
+import json
 import time
-from dataclasses import fields
+from dataclasses import asdict, fields
 from pathlib import Path
 
 import numpy as np
@@ -51,16 +53,35 @@ def load_all_events(root: str | Path, match_ids=None) -> pd.DataFrame:
     return pd.concat(out, ignore_index=True)
 
 
-def save_state(st: FrameState, path: Path) -> None:
+def config_fingerprint(cfg: Config) -> str:
+    """Impronta della configurazione: la cache dello stato vale solo per la config che l'ha prodotta."""
+    return hashlib.sha1(json.dumps(asdict(cfg), sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
+def save_state(st: FrameState, path: Path, cfg: Config | None = None) -> None:
     arrs = {f.name: getattr(st, f.name) for f in fields(st)}
     for k in ("ip_phase", "oop_phase"):
         arrs[k] = arrs[k].astype(str)
+    if cfg is not None:
+        arrs["cfg_fingerprint"] = np.array(config_fingerprint(cfg))
     np.savez_compressed(path, **arrs)
+
+
+def state_is_valid(path: Path, cfg: Config) -> bool:
+    """La cache e' riusabile se ha tutti i campi di FrameState e la stessa impronta di config."""
+    try:
+        z = np.load(path, allow_pickle=False)
+    except Exception:
+        return False
+    names = {f.name for f in fields(FrameState)}
+    return names.issubset(z.files) and "cfg_fingerprint" in z.files \
+        and str(z["cfg_fingerprint"]) == config_fingerprint(cfg)
 
 
 def load_state(path: Path) -> FrameState:
     z = np.load(path, allow_pickle=False)
-    kw = {k: z[k] for k in z.files}
+    names = {f.name for f in fields(FrameState)}
+    kw = {k: z[k] for k in z.files if k in names}
     kw["match_id"] = int(kw["match_id"])
     kw["pitch_length"] = float(kw["pitch_length"])
     kw["pitch_width"] = float(kw["pitch_width"])
@@ -72,11 +93,13 @@ def load_state(path: Path) -> FrameState:
 def get_state(root, match_id, cfg: Config, cache_dir: Path) -> FrameState:
     cache_dir.mkdir(parents=True, exist_ok=True)
     p = cache_dir / f"{match_id}_state.npz"
-    if p.exists():
+    if p.exists() and state_is_valid(p, cfg):
         return load_state(p)
+    if p.exists():
+        print(f"  cache {p.name}: config diversa o formato vecchio, ricalcolo")
     md = load_match(root, match_id, cache_dir=cache_dir)
     st = build_frame_state(md, cfg)
-    save_state(st, p)
+    save_state(st, p, cfg)
     return st
 
 
