@@ -1,6 +1,49 @@
 # Changelog
 
-Ogni voce: cosa cambia, perché, e il numero che lo giustifica (o che lo smentisce).
+Ogni voce: cosa cambia, perche', e il numero che lo giustifica (o che lo smentisce).
+
+## [0.3.0] — 2026-11-27
+
+### Robustezza e validazione (dettagli e script in `research/`)
+- **Chi vince il pallone**: la copertura del bersaglio nel frame prima del calcio predice chi tocca
+  per primo la palla, AUROC 0,87 su 14.925 passaggi (rasoterra 0,85). Validazione diretta della
+  geometria, non mediata dal tiro.
+- **Parametri** (`research/parameters`): velocita' massima misurata sul tracking 7,7 m/s, coincide
+  con il psv99 stagionale SkillCorner (7,85). Stima su chi vince il pallone (griglia, selezione
+  annidata per partita, modello con accelerazione): migliora il singolo passaggio (AUROC 0,848 →
+  0,854) ma peggiora la metrica di squadra (split-half DRF_opt 0,73 → 0,61). Restano i parametri
+  della letteratura; le conclusioni reggono in tutte e 4 le varianti provate.
+- **Senza Auckland** (7 partite su 20): corsa → tiro OR 0,854 (p 0,02), opzioni → tiro 0,895,
+  portatore → perdita 1,25. Perde la significativita' solo possesso → tiro (p 0,14).
+- **Carico**: il pericolo misurato vede anche la difesa (difendere male prima di una corsa ne alza
+  il pericolo, p 4e-5). Con un carico esterno (forza d'attacco dell'avversario nelle altre partite)
+  DRF e carico non correlano (+0,07). X̂ calibrata entro ±2% per decile.
+- **Corsa contro canali** (`research/seasonal`): il volume di corsa ad alta intensita' fuori
+  possesso spiega la pressione sul portatore (stagione ρ 0,75–0,77; partite β +0,53, anche fra
+  tempi diversi e senza velocita'; regge a Holm). La copertura delle linee non dipende dal volume
+  ma dalla direzione: piu' corsa verso la propria porta, meno verso la palla (β ±0,36; senza
+  velocita' ±0,30). Non meccanico, ma al limite della significativita'.
+- **Rappresentativita'**: medie di lega uguali alla stagione; profilo tattico delle singole squadre
+  non ricavabile da 2–3 partite (rumore da partita 1,4–9 volte le differenze tra squadre).
+
+### Codice
+- `config.py` / `geometry.py`: opzioni di ricerca, tutte spente (il default riproduce la v0.2,
+  copertura identica): `aerial` + `aerial_mode` (passaggio alto, "v1" o "race"), `accel`
+  (tempo di arrivo con accelerazione), `defender_velocity` (solo posizioni).
+- `build.py`: la cache dello stato si ricalcola da sola se cambia la configurazione o il formato
+  (impronta della config salvata nel file). Prima una cache vecchia veniva riusata in silenzio.
+- `scripts/reproduce.py`: riproduzione completa da zero (controllo dati e LFS, pipeline, figure,
+  placebo, video, test), multipiattaforma. `scripts/make_figures.py`: figure da `out/`.
+- `pyproject.toml` alla radice della repo: `pip install -e .` installa il package (prima il file
+  stava dentro il package e non installava nulla). `requirements-lock.txt` con le versioni provate.
+- `drst` archiviato; il carico si calcola solo dentro drsframe (`load.py`).
+
+### Passaggio alto: provato, non risolto
+- 2.894 passaggi alti (18%), riconosciuti dalla z della palla (94% contro `high_pass`, 0,5% falsi
+  allarmi); `high_pass` esiste solo sui riusciti, il 60% dei falliti e' alto.
+- Due varianti (palla + margine; gara contro chi gioca il pallone): migliorano poco chi vince il
+  pallone alto (0,624 → 0,648) ma non la liberta' dei runner in profondita' ne' la stabilita'.
+  Limite dichiarato.
 
 ## [0.2.0] — 2026-10-21
 
