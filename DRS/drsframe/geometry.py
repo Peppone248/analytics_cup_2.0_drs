@@ -11,6 +11,11 @@ Per ogni frame con una squadra in possesso (da phases_of_play):
 3. **copertura di un'opzione di passaggio** j: il difensore contende se arriva sul punto
    di ricezione q_j entro l'arrivo della palla (+ margine) oppure se taglia la linea di
    passaggio palla->q_j prima della palla. C_j = 1 - prod_i (1 - p_ij);
+   **passaggio alto** (cfg.aerial): la linea non si taglia, conta solo l'arrivo sul punto
+   di ricezione entro il tempo di volo osservato t_aria = a + b * d. L'opzione vale come la
+   meno coperta delle due consegne (l'attaccante sceglie quella migliore per lui):
+   C_j = min(C_j^terra, C_j^alto), e p_ij e' quella della consegna scelta, cosi' la LOO
+   in exposure.py resta esatta;
 4. **marcatura**: assegnazione ungherese difensori di movimento -> attaccanti di
    movimento, costo = distanza dal punto di marcatura ideale (lato porta), opzione
    "a zona" oltre una distanza massima, isteresi per stabilizzare l'assegnazione nel tempo.
@@ -65,6 +70,7 @@ class FrameState:
     Q: np.ndarray            # (T, 11, 2) punto di ricezione proiettato per ogni attaccante
     p_int: np.ndarray        # (T, 11 att, 11 def) prob. che il difensore contenda l'opzione
     cover: np.ndarray        # (T, 11) copertura C_j
+    air_mode: np.ndarray     # (T, 11) bool: l'opzione e' meno coperta se servita alta
     p_carrier: np.ndarray    # (T, 11 def) prob. di arrivare sul portatore entro T_press
     press_carrier: np.ndarray  # (T,) pressione totale sul portatore
     mark: np.ndarray         # (T, 11 def) slot attaccante marcato, -1 = a zona / portiere
@@ -97,10 +103,25 @@ def time_to_point(Dp: np.ndarray, Dv: np.ndarray, target: np.ndarray, cfg: Confi
     """Tempo di arrivo dei difensori su uno o piu' punti.
 
     Dp, Dv: (..., nd, 2); target: (..., m, 2) -> (..., m, nd)
+
+    cfg.accel None: dopo la reazione il difensore va subito a v_max (Spearman 2018).
+    cfg.accel > 0 : parte dalla componente della sua velocita' verso il punto (u0 in [0, v_max])
+                    e accelera a cfg.accel fino a v_max, poi prosegue a velocita' costante.
     """
+    if not cfg.defender_velocity:      # prova di ricerca: solo posizioni, difensori fermi
+        Dv = np.zeros_like(Dv)
     start = Dp + Dv * cfg.reaction_time                       # (..., nd, 2)
     diff = target[..., :, None, :] - start[..., None, :, :]   # (..., m, nd, 2)
-    return cfg.reaction_time + np.linalg.norm(diff, axis=-1) / cfg.v_max
+    d = np.linalg.norm(diff, axis=-1)
+    if cfg.accel is None:
+        return cfg.reaction_time + d / cfg.v_max
+    e = diff / np.maximum(d, 1e-9)[..., None]
+    u0 = np.clip(np.sum(Dv[..., None, :, :] * e, axis=-1), 0.0, cfg.v_max)
+    t_acc = (cfg.v_max - u0) / cfg.accel
+    d_acc = u0 * t_acc + 0.5 * cfg.accel * t_acc ** 2
+    t_short = (-u0 + np.sqrt(u0 ** 2 + 2 * cfg.accel * d)) / cfg.accel
+    t_long = t_acc + (d - d_acc) / cfg.v_max
+    return cfg.reaction_time + np.where(d <= d_acc, t_short, t_long)
 
 
 def _velocity(pos: np.ndarray, frame: np.ndarray, cfg: Config) -> np.ndarray:
@@ -187,6 +208,7 @@ def build_frame_state(md: MatchData, cfg: Config | None = None, chunk: int = 400
         carrier=carrier,
         Q=np.full_like(A, np.nan), p_int=np.zeros((len(rows), NSLOT, NSLOT), np.float32),
         cover=np.zeros((len(rows), NSLOT), np.float32),
+        air_mode=np.zeros((len(rows), NSLOT), bool),
         p_carrier=np.zeros((len(rows), NSLOT), np.float32),
         press_carrier=np.zeros(len(rows), np.float32),
         mark=np.full((len(rows), NSLOT), -1, np.int64),
@@ -253,11 +275,50 @@ def _coverage_chunk(st: FrameState, sl: slice, cfg: Config) -> None:
     p_lane = logistic_time(t_ball_l[..., None] - t_def_l, cfg.sigma).max(axis=2)
 
     p = np.maximum(p_rec, p_lane).astype(np.float32)
-    p[np.isnan(D[..., 0])[:, None, :].repeat(NSLOT, axis=1)] = 0.0
-    p[np.isnan(A[..., 0])] = 0.0
+    dead = np.isnan(D[..., 0])[:, None, :].repeat(NSLOT, axis=1) | np.isnan(A[..., 0])[..., None]
+    p[dead] = 0.0
+    cover = 1.0 - np.prod(1.0 - np.clip(p, 0, 0.999), axis=2)
+
+    # 3) consegna alta: nessun taglio di linea, solo arrivo sul punto entro il tempo di volo.
+    #    La palla alta si gioca nello spazio: il bersaglio corre per tutto il volo, quindi ha
+    #    il suo punto di ricezione Q_air (proiezione fino a cfg.air_proj_cap secondi).
+    air = np.zeros(cover.shape, bool)
+    if cfg.aerial:
+        if cfg.project_attackers:
+            t_air_a = cfg.air_time_intercept + cfg.air_time_per_m * dist_b
+            Q_air = A + Av * np.minimum(t_air_a, cfg.air_proj_cap)[..., None]
+        else:
+            Q_air = A.copy()
+        Q_air[..., 0] = np.clip(Q_air[..., 0], -L / 2, L / 2)
+        Q_air[..., 1] = np.clip(Q_air[..., 1], -W / 2, W / 2)
+        dist_qa = np.linalg.norm(Q_air - b[:, None, :], axis=-1)
+        t_air_q = cfg.air_time_intercept + cfg.air_time_per_m * dist_qa
+        t_def_qa = time_to_point(Dz, Dv, np.nan_to_num(Q_air, nan=1e4), cfg)
+        if cfg.aerial_mode == "race":
+            # gara: il difensore vince se arriva prima di chi gioca il pallone,
+            # t_play = max(arrivo della palla, arrivo del bersaglio); nessun margine.
+            # Se anche il bersaglio e' in tempo il difensore contende in duello (air_duel).
+            spd = np.linalg.norm(Av, axis=-1)
+            disp = np.linalg.norm(Q_air - A, axis=-1)
+            t_att = np.where(disp < 1e-6, 0.0, disp / np.maximum(spd, 1e-6))
+            t_play = np.maximum(t_air_q, t_att)
+            att_in_time = logistic_time(t_air_q - t_att, cfg.sigma)
+            duel = 1.0 - (1.0 - cfg.air_duel) * att_in_time
+            p_air = logistic_time(t_play[..., None] - t_def_qa, cfg.sigma) * duel[..., None]
+        else:   # "v1": arriva entro palla + margine
+            p_air = logistic_time(t_air_q[..., None] + cfg.reception_slack - t_def_qa, cfg.sigma)
+        p_air = np.nan_to_num(p_air, nan=0.0).astype(np.float32)
+        p_air[dead] = 0.0
+        cover_air = 1.0 - np.prod(1.0 - np.clip(p_air, 0, 0.999), axis=2)
+        air = cover_air < cover
+        p = np.where(air[..., None], p_air, p)
+        cover = np.where(air, cover_air, cover)
+        Q = np.where(air[..., None], Q_air, Q)   # il guadagno si calcola dove arriva la palla
+
     st.Q[sl] = Q
     st.p_int[sl] = p
-    st.cover[sl] = 1.0 - np.prod(1.0 - np.clip(p, 0, 0.999), axis=2)
+    st.cover[sl] = cover
+    st.air_mode[sl] = air
 
     # pressione sul portatore (Pressing Intensity: soglia T sul tempo di arrivo)
     t_def_b = time_to_point(Dz, Dv, b[:, None, :], cfg)[:, 0, :]         # (n, 11d)

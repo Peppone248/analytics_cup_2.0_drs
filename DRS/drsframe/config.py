@@ -15,12 +15,25 @@ class Config:
     # --- time-to-intercept (Spearman 2018; Bekkers 2025, Pressing Intensity) --
     reaction_time: float = 0.7        # s, il difensore mantiene la velocita' attuale
     v_max: float = 7.0                # m/s, velocita' massima di corsa
+    defender_velocity: bool = True    # False: tempi di arrivo dalle sole posizioni (prova di ricerca)
+    accel: float | None = None        # m/s^2; None = va subito a v_max (v0.2). Con un valore il
+                                      # difensore parte dalla sua velocita' verso il punto e accelera
     sigma: float = 0.45               # s, incertezza logistica sul tempo di arrivo
     ball_speed: float = 15.0          # m/s, velocita' media del passaggio a terra
     kick_time: float = 0.3            # s, tempo di esecuzione del passaggio
     reception_slack: float = 0.5      # s, il difensore contende se arriva entro questo margine
     lane_points: int = 8              # punti campionati sulla linea di passaggio
     carrier_pressure_T: float = 1.5   # s, soglia Pressing Intensity per il portatore
+
+    # --- passaggio alto (research/aerial_passes, 2.713 passaggi alti dei 20 match) ---
+    aerial: bool = False              # True: copertura = min(rasoterra, alto). Default False = v0.2:
+                                      # le due prove (research/aerial_passes) non migliorano la metrica
+    air_time_intercept: float = 1.27  # s, tempo di volo alto: t = a + b * distanza
+    air_time_per_m: float = 0.041     # s/m (mediana osservata; residuo sd ~1 s)
+    air_proj_cap: float = 3.0         # s, il bersaglio corre per tutto il volo (lanci 35-50 m: 2.8 s)
+    aerial_mode: str = "race"         # "race": gara contro chi gioca il pallone; "v1": palla + margine
+    air_duel: float = 1.0             # valore di un difensore se anche il bersaglio e' in tempo
+                                      # (stimato: 1.0, il dato non sostiene una riduzione da duello)
 
     # --- marcatura ---------------------------------------------------------
     mark_goal_side_offset: float = 1.5  # m, punto di marcatura ideale verso la propria porta
@@ -47,7 +60,6 @@ class Config:
     event_pre_s: float = 1.0          # finestra di risposta difensiva: inizio evento - pre
     event_post_s: float = 0.0         #                                  fine evento + post
     z_weight_floor: float = 0.0       # peso minimo di un evento nella media pesata
-    min_frames_defender: int = 3000   # 5 min fuori possesso per entrare nel ranking difensori
 
     # --- video -------------------------------------------------------------
     video_fps: int = 10
