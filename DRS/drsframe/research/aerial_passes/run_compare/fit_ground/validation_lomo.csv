@@ -1,0 +1,6 @@
+,test,matches,improves_logloss,improves_auroc,median_d_logloss,median_d_auroc
+0,off_ball_run:lead_to_shot + R_opt_pre+R_car_pre,20,12,10,0.0001931387213070651,0.0005407391851050547
+1,off_ball_run:lead_to_shot + R_pre,20,13,13,0.0006403300748995949,0.001479141135620865
+2,off_ball_run:received + R_pre,20,8,5,-2.218982443641382e-05,-0.0002058143807298629
+3,player_possession:lead_to_shot + R_pre,20,10,9,3.871837227900632e-06,-0.00022527684198259124
+4,player_possession:loss + R_car_pre,20,14,17,0.0011914676249680234,0.03263922593363383

@@ -1,0 +1,5 @@
+,event_type,critical,n,share_with_reference,median_analogs
+0,off_ball_run,False,9187,0.6688799390443018,10.0
+1,off_ball_run,True,711,0.6146272855133614,7.0
+2,player_possession,False,17140,0.6374562427071179,11.0
+3,player_possession,True,944,0.2065677966101695,1.0
