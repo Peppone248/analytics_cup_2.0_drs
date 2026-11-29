@@ -33,12 +33,17 @@ distance written on it); PitchKit (restraint: the graphics serve the data, not t
 One family, three weights: **IBM Plex Sans Condensed** (SIL OFL, files in `assets/fonts/`).
 Weight carries the hierarchy, so the page reads as one voice.
 
-| role | weight | size (pt at 1920x1080) |
+One type scale, ratio 1.25 (pt at 1920x1080): **12 / 15 / 19 / 24 / 30 / 48**. No other sizes.
+
+| role | weight | size |
 |---|---|---|
-| episode title, card titles, main number | SemiBold 600 | 30 / 48 / 46 |
-| labels, values, team names, outcome | Medium 500 | 15–17 |
-| shirt numbers on counters, distances, "free" tag | SemiBold 600 | 10–13 |
-| sentences (subtitle, notes on the pitch, cards, legend, axes) | Regular 400 | 12–22 |
+| main number, card titles | SemiBold 600 | 48 |
+| episode title, outcome, comparison title | SemiBold 600 | 30 |
+| card sentences | Regular 400 | 24 |
+| subtitle, column labels and values, notes on the pitch, player name | Regular / Medium / SemiBold | 19 |
+| secondary sentences, legend, team names, distances, "free" tag | Regular / SemiBold | 15 |
+| axes, small reading notes | Regular 400 | 12 |
+| shirt numbers inside counters | SemiBold 600 | 10 (fixed by the counter size) |
 
 Line spacing 1.3 for sentences. Sentence case only. Lines up to 40 characters on the pitch and 70
 on cards. A player's name and a distance ("#14 J. Valadon", "9 m") never break across lines.
@@ -58,9 +63,30 @@ All text is in English by default (`--lang en`); Italian stays available with `-
 | chalk: neutral marks on the pitch (trail, protagonist ring, notes) | `#F4F4EE` |
 | red marker: space conceded and open passing lanes, the only accent | `#D7263D` |
 | ink: matchup links | `#1B1F1C` |
-| better than normal (off the pitch only) | `#2E6B3F` |
-| in between (off the pitch only) | `#B8860B` |
+| within normal: neutral midpoint (bars, curve; off the pitch only) | `#7D847F` |
+| better than normal: diverging pole opposite red (off the pitch only) | `#2B6CB0` |
 | teams | `jersey_color` and `number_color` from `match.json` |
+
+### Colour on marks, never on text
+
+Numbers, outcomes and labels are always in the text inks (`#1B1F1C`, `#4F5752`). Colour lives on
+the marks next to them: the bars, the curve, the lanes, and a small square before the outcome
+(red = ends in a shot, grey = no shot). This keeps every number readable and the meaning never
+rests on colour alone.
+
+### Worse / normal / better is a diverging scale
+
+Red and blue poles with a neutral grey midpoint, checked with the dataviz validator: CVD
+separation 9.0 (worst pair, deuteranopia), normal-vision 15.2. The old green "better" failed
+(4.0 under protanopia). The grey midpoint is below 3:1 contrast on purpose; every bar carries its
+value in words, as the validator requires.
+
+### Contrast on the pitch
+
+Red on the green board has a luminance contrast of 1.03:1: without help the open lane vanishes on a
+projector or for a colour-blind viewer. The red arrow therefore always has a chalk casing (chalk on
+green 4.6:1, red on chalk 4.5:1), and the lane corridor is a faint chalk band, not red (red over
+green turns muddy brown).
 
 ### No ambiguous colours
 
@@ -91,8 +117,8 @@ back:
 2. **Matchups**: for the ball carrier, the protagonist and the two most open options, a thick ink
    line to the defender tracking him, with the real distance written on it ("9 m"). On a short
    link the distance sits to the side.
-3. **Open passing lanes**: from the ball to the two most open options, a light red corridor and a
-   solid red arrow. If the option has no marker or is less than 30% covered, a "free" tag on red.
+3. **Open passing lanes**: from the ball to the two most open options, a faint chalk corridor and a
+   solid red arrow with a chalk casing. If the option has no marker or is less than 30% covered, a "free" tag on red.
 
 - Counters in focus: filled discs in the kit colour, dark edge, number in the number colour, drawn
   above the ball.
@@ -103,7 +129,8 @@ back:
   9 m margin, at least 48 m wide). No camera movement.
 - Notes: chalk text, no boxes and no leader lines, in the corner of the frame away from the ball.
 - A legend of the three marks sits in the right column.
-- Bars: flat rectangles, square corners, a 1.5 px dark tick at normal (1).
+- Bars: flat rectangles, square corners, a 1.5 px dark tick at normal (1). The same bar appears on
+  the opening card, in the clip and on the comparison card, so the three read as one system.
 - No shadows, no rounded corners.
 
 ## Layout (1920 x 1080)
@@ -137,3 +164,8 @@ Everything is left-aligned except the outcome and team names (top right).
 - 2026-11-29: one font family (IBM Plex Sans Condensed Regular/Medium/SemiBold): the serif/condensed
   switch broke the reading. Kit colours can no longer be confused with the pitch, the red or each
   other. English by default. Shirt numbers drawn above the ball; integer seconds on the time axis.
+- 2026-11-29: readability pass with the frontend-design and dataviz skills. One type scale
+  (12/15/19/24/30/48). Text always in ink; colour only on marks (outcome square, bars, curve).
+  Worse/normal/better became a validated diverging scale (red, grey, blue). Chalk casing on the red
+  lane arrows and a chalk corridor, after measuring red-on-green contrast at 1.03:1. Bars added to
+  the opening and comparison cards; the time curve also fills below normal.

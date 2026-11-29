@@ -53,8 +53,9 @@ BOARD = "#3F7A4D"     # campo (lavagna)
 LINES = "#EEF3EC"     # linee del campo
 CHALK = "#F4F4EE"     # gesso: segni neutri sul campo
 RED = "#D7263D"       # pennarello rosso: spazio concesso, l'unico accento
-GOOD = "#2E6B3F"      # meglio del normale (solo fuori dal campo)
-MID = "#B8860B"       # a meta'
+BETTER = "#2B6CB0"    # better than normal (off the pitch only); diverging pole opposite RED
+NORMAL = "#7D847F"    # within normal: neutral midpoint of the diverging scale
+GOOD, MID = BETTER, NORMAL   # old names
 BG = FRAME
 SPACE = RED
 # retrocompatibilita' con chi importava i nomi vecchi
@@ -79,6 +80,21 @@ def _t(fig_or_ax, x, y, s, size, color=INK, family=None, weight="regular", **kw)
 def _c(fig_or_ax, x, y, s, size, color=INK, weight="medium", **kw):
     """Testo condensato (etichette, valori, titoli)."""
     return _t(fig_or_ax, x, y, s, size, color=color, family=COND, weight=weight, **kw)
+
+
+# type scale (frontend-design: one scale, ratio 1.25): 12 / 15 / 19 / 24 / 30 / 48 pt
+XS, S, M, L, XL, XXL = 12, 15, 19, 24, 30, 48
+
+
+def _outcome(fig, x_right, y, shot: bool, T: dict, size):
+    """Outcome in ink with a small square marker: red when it ends in a shot, grey when not."""
+    t = _c(fig, x_right, y, T["shot"] if shot else T["no_shot"], size, weight="semibold", va="center", ha="right")
+    fig.canvas.draw()
+    bb = t.get_window_extent().transformed(fig.transFigure.inverted())
+    h = bb.height * 0.62
+    fig.add_artist(Rectangle((bb.x0 - 0.008 - h * 9 / 16, y - h / 2), h * 9 / 16, h, transform=fig.transFigure,
+                             color=RED if shot else NORMAL, lw=0))
+    return t
 
 
 def _hex2rgb(h):
@@ -377,9 +393,9 @@ def _level(r, T):
     if not np.isfinite(r):
         return "–", INK2
     if r < 0.8:
-        return T["better"], GOOD
+        return T["better"], BETTER
     if r <= 1.25:
-        return T["inline"], INK
+        return T["inline"], NORMAL
     return T["worse"], SPACE
 
 
@@ -454,11 +470,11 @@ def _team_pair(fig, x, y, d_name, d_kit, a_name, a_kit, size=24, vs="against"):
     t1 = _c(fig, x + 0.016, y, d_name, size, weight="semibold", va="center")
     fig.canvas.draw()
     x1 = t1.get_window_extent().transformed(inv).x1
-    t2 = _t(fig, x1 + 0.010, y, vs, 15, color=INK2, va="center")
+    t2 = _t(fig, x1 + 0.010, y, vs, S, color=INK2, va="center")
     fig.canvas.draw()
     x2 = t2.get_window_extent().transformed(inv).x1
     _swatch(fig, x2 + 0.012, y, a_kit)
-    _c(fig, x2 + 0.020, y, a_name, 16, color=INK2, va="center")
+    _c(fig, x2 + 0.020, y, a_name, S, color=INK2, va="center")
 
 
 # --- scena: cosa conta in un fotogramma -------------------------------------------------------
@@ -547,9 +563,9 @@ def draw_scene(ax, ep: Episode, t: int, T: dict, numd: dict | None = None, trail
     fd = np.zeros(11, bool); fd[F["deff"]] = True
     dimA, dimD = aok & ~fa, dok & ~fd
     # 1. contesto
-    for M, Pm, kit in ((dimA, PA, ep.att_kit), (dimD, PD, ep.def_kit)):
-        if M.any():
-            out.append(ax.scatter(*Pm[M].T, s=110, c=kit[0], ec=INK, lw=0.6, alpha=0.55, zorder=3))
+    for msk, Pm, kit in ((dimA, PA, ep.att_kit), (dimD, PD, ep.def_kit)):
+        if msk.any():
+            out.append(ax.scatter(*Pm[msk].T, s=110, c=kit[0], ec=INK, lw=0.6, alpha=0.55, zorder=3))
     # 2. linee di passaggio libere (dalla palla all'opzione)
     for j in F["opts"]:
         v = PA[j] - b
@@ -558,9 +574,11 @@ def draw_scene(ax, ep: Episode, t: int, T: dict, numd: dict | None = None, trail
             continue
         u = v / n; w = np.array([-u[1], u[0]]) * 1.3
         out.append(ax.add_patch(Polygon([b + w * 0.4, PA[j] + w, PA[j] - w, b - w * 0.4], closed=True,
-                                        fc=RED, ec="none", alpha=0.20, zorder=2)))
-        out.append(ax.add_patch(FancyArrowPatch(b, PA[j], arrowstyle="-|>", mutation_scale=20, lw=2.6,
-                                                color=RED, shrinkA=6, shrinkB=15, zorder=4)))
+                                        fc=CHALK, ec="none", alpha=0.16, zorder=2)))
+        out.append(ax.add_patch(FancyArrowPatch(b, PA[j], arrowstyle="-|>", mutation_scale=22, lw=3.0,
+                                                color=RED, shrinkA=6, shrinkB=15, zorder=4,
+                                                path_effects=[patheffects.withStroke(linewidth=6, foreground=CHALK),
+                                                              patheffects.Normal()])))
     # 3. accoppiamenti
     for a, (d, dist) in F["pairs"].items():
         out += ax.plot([PA[a][0], PD[d][0]], [PA[a][1], PD[d][1]], color=INK, lw=3.2, zorder=4,
@@ -569,16 +587,16 @@ def draw_scene(ax, ep: Episode, t: int, T: dict, numd: dict | None = None, trail
         v = PD[d] - PA[a]
         ln = float(np.hypot(*v))
         off = (0, 0) if ln >= 6 else tuple(np.array([-v[1], v[0]]) / max(ln, 1e-6) * 22)  # legame corto: a lato
-        out.append(ax.annotate(f"{dist:.0f} m", xy=m, xytext=off, textcoords="offset points", fontsize=13,
+        out.append(ax.annotate(f"{dist:.0f} m", xy=m, xytext=off, textcoords="offset points", fontsize=S,
                                fontfamily=COND, fontweight="semibold", color=CHALK, ha="center", va="center",
                                zorder=8, path_effects=[patheffects.withStroke(linewidth=4, foreground=INK)]))
     # giocatori in primo piano
-    for M, Pm, kit, ids in ((fa & aok, PA, ep.att_kit, st.Aid[t]), (fd & dok, PD, ep.def_kit, st.Did[t])):
-        if not M.any():
+    for msk, Pm, kit, ids in ((fa & aok, PA, ep.att_kit, st.Aid[t]), (fd & dok, PD, ep.def_kit, st.Did[t])):
+        if not msk.any():
             continue
-        out.append(ax.scatter(*Pm[M].T, s=320, c=kit[0], ec=INK, lw=1.2, zorder=5))
+        out.append(ax.scatter(*Pm[msk].T, s=320, c=kit[0], ec=INK, lw=1.2, zorder=5))
         if numd is not None:
-            for j in np.where(M)[0]:
+            for j in np.where(msk)[0]:
                 n_ = numd.get(int(ids[j]))
                 if n_ is not None and not (isinstance(n_, float) and np.isnan(n_)):
                     out.append(ax.text(*Pm[j], str(int(n_)), fontsize=10, ha="center", va="center",
@@ -587,7 +605,7 @@ def draw_scene(ax, ep: Episode, t: int, T: dict, numd: dict | None = None, trail
     for j in F["opts"]:
         if j not in F["pairs"] or st.cover[t, j] < 0.3:
             out.append(ax.annotate(T["free_tag"], xy=PA[j], xytext=(0, -17), textcoords="offset points",
-                                   fontsize=13, fontfamily=COND, fontweight="semibold", color=CHALK, ha="center",
+                                   fontsize=S, fontfamily=COND, fontweight="semibold", color=CHALK, ha="center",
                                    va="top", zorder=8,
                                    path_effects=[patheffects.withStroke(linewidth=4, foreground=RED)]))
     out.append(ax.scatter([b[0]], [b[1]], s=60, c="white", ec=INK, lw=1.2, zorder=7))
@@ -598,13 +616,13 @@ def draw_scene(ax, ep: Episode, t: int, T: dict, numd: dict | None = None, trail
                                     linewidths=2.6, zorder=6)))
         if label:
             out.append(ax.annotate(_pname(ep.players, int(st.Aid[t, s])), xy=PA[s], xytext=(-20, 20),
-                                   textcoords="offset points", fontsize=16, fontfamily=COND,
+                                   textcoords="offset points", fontsize=M, fontfamily=COND,
                                    fontweight="semibold", color=CHALK, ha="right", va="bottom", zorder=8,
                                    path_effects=CHALK_STROKE))
     return out
 
 
-def scene_key(fig, x, y, T, size=13):
+def scene_key(fig, x, y, T, size=15):
     """Legenda dei tre segni, in coordinate della figura."""
     from matplotlib.lines import Line2D
     from matplotlib.patches import Ellipse, FancyArrowPatch
@@ -648,27 +666,26 @@ def render_clip(ep: Episode, out_path: Path, T: dict, cfg: Config, header: str, 
 
     # intestazione
     _c(fig, 0.014, 0.972, header, 30, weight="semibold", va="top")
-    _t(fig, 0.014, 0.921, subheader, 16, color=INK2, va="top")
+    _t(fig, 0.014, 0.921, subheader, M, color=INK2, va="top")
     shot = bool(ep.event.lead_to_shot)
-    _c(fig, 0.988, 0.972, T["shot"] if shot else T["no_shot"], 30, color=RED if shot else GOOD,
-       weight="semibold", va="top", ha="right")
+    _outcome(fig, 0.988, 0.952, shot, T, XL)
     _team_line(fig, 0.988, 0.903, ep.def_name, ep.def_kit)
     _team_line(fig, 0.988, 0.873, ep.att_name, ep.att_kit)
     ax.annotate("", xy=(0.985, 0.03), xytext=(0.90, 0.03), xycoords="axes fraction",
                 arrowprops=dict(arrowstyle="-|>", color=CHALK, lw=1.4), zorder=9)
-    _t(ax, 0.89, 0.03, T["attack"], 12, color=CHALK, ha="right", va="center", zorder=9,
+    _t(ax, 0.89, 0.03, T["attack"], S, color=CHALK, ha="right", va="center", zorder=9,
        transform=ax.transAxes, path_effects=CHALK_STROKE)
     vcx = view_box(ep, ax, ep.t0, ep.t1)
 
     # colonna destra
-    _c(fig, X0, 0.83, T["space"], 17, color=INK2, va="top")
-    big = _c(fig, X0, 0.80, "", 46, weight="semibold", va="top")
-    _t(fig, X0, 0.722, T["of_avg"], 15, color=INK2, va="top")
-    _c(fig, X0, 0.575, T["carrier"], 15, va="bottom")
-    v_car = _c(fig, X1, 0.575, "", 16, weight="semibold", va="bottom", ha="right")
-    _c(fig, X0, 0.475, T["lanes"], 15, va="bottom")
-    v_opt = _c(fig, X1, 0.475, "", 16, weight="semibold", va="bottom", ha="right")
-    _t(fig, X0, 0.412, T["tick"], 12, color=INK2, va="top")
+    _c(fig, X0, 0.83, T["space"], M, color=INK2, va="top")
+    big = _c(fig, X0, 0.80, "", XXL, weight="semibold", va="top")
+    _t(fig, X0, 0.722, T["of_avg"], S, color=INK2, va="top")
+    _c(fig, X0, 0.575, T["carrier"], M, va="bottom")
+    v_car = _c(fig, X1, 0.575, "", M, weight="semibold", va="bottom", ha="right")
+    _c(fig, X0, 0.475, T["lanes"], M, va="bottom")
+    v_opt = _c(fig, X1, 0.475, "", M, weight="semibold", va="bottom", ha="right")
+    _t(fig, X0, 0.412, T["tick"], XS, color=INK2, va="top")
     dz = float(ep.event.danger_z)
     dl = T["d_high"] if dz > 1 else (T["d_mid"] if dz > 0 else T["d_low"])
     scene_key(fig, X0, 0.24, T)
@@ -684,15 +701,16 @@ def render_clip(ep: Episode, out_path: Path, T: dict, cfg: Config, header: str, 
     tl.axvspan(es, ee, color=TRACK, lw=0, zorder=0)
     tl.axhline(1, color=INK2, lw=1, zorder=1)
     tl.fill_between(tt, 1, rr, where=rr > 1, color=RED, alpha=0.22, lw=0, zorder=1)
+    tl.fill_between(tt, 1, rr, where=rr < 1, color=BETTER, alpha=0.22, lw=0, zorder=1)
     tl.plot(tt, rr, color=INK, lw=1.8, zorder=2)
     if ep.t_shot is not None:
         ts = (st.frame[ep.t_shot] - st.frame[ep.t0]) / cfg.fps
         tl.axvline(ts, color=RED, lw=2, zorder=3)
-        _c(tl, ts, 4.25, f" {T['shot_short']}", 12, color=RED, weight="semibold", va="top")
+        _c(tl, ts, 4.25, f" {T['shot_short']}", XS, color=INK, weight="semibold", va="top")
     cursor = tl.axvline(0, color=INK, lw=1.2, alpha=0.7, zorder=3)
     tl.set_xlim(tt[0], tt[-1]); tl.set_ylim(0, 4.3)
     tl.set_yticks([1, 4]); tl.set_yticklabels(["1", "4"])
-    tl.tick_params(colors=INK2, labelsize=11, length=0)
+    tl.tick_params(colors=INK2, labelsize=XS, length=0)
     from matplotlib.ticker import FuncFormatter, MaxNLocator
     tl.xaxis.set_major_locator(MaxNLocator(integer=True))
     tl.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g} s"))
@@ -700,7 +718,7 @@ def render_clip(ep: Episode, out_path: Path, T: dict, cfg: Config, header: str, 
         lab.set_fontfamily(COND); lab.set_fontweight("medium")
     for sp in tl.spines.values():
         sp.set_visible(False)
-    _t(tl, 0.0, 1.12, T["timeline"], 12, color=INK2, transform=tl.transAxes)
+    _t(tl, 0.0, 1.12, T["timeline"], XS, color=INK2, transform=tl.transAxes)
 
     # campo
     trail_p, = ax.plot([], [], color=CHALK, lw=2.2, alpha=0.7, zorder=4, solid_capstyle="round")
@@ -727,12 +745,12 @@ def render_clip(ep: Episode, out_path: Path, T: dict, cfg: Config, header: str, 
         b = st.ball[t]
         r = ep.ratio[t]
         lv, col = _level(r, T)
-        big.set_text(fmt_ratio(r, lang)); big.set_color(col)
+        big.set_text(fmt_ratio(r, lang))
         _bar(b_main, r, col)
         for bx, txt, rv in ((b_car, v_car, ep.ratio_car[t]), (b_opt, v_opt, ep.ratio_opt[t])):
             _, c2 = _level(rv, T)
             _bar(bx, rv, c2)
-            txt.set_text(fmt_ratio(rv, lang)); txt.set_color(c2)
+            txt.set_text(fmt_ratio(rv, lang))
         cursor.set_xdata([(st.frame[t] - st.frame[ep.t0]) / cfg.fps] * 2)
         for n_ in notes:
             n_.remove()
@@ -747,7 +765,7 @@ def render_clip(ep: Episode, out_path: Path, T: dict, cfg: Config, header: str, 
                 notes.append(ax.text(
                     x_box, y_n, txt_n, transform=ax.transAxes,
                     ha="right" if right_side else "left", va="top",
-                    color=CHALK, fontsize=15, fontfamily=SERIF, zorder=9, linespacing=1.3,
+                    color=CHALK, fontsize=M, fontfamily=COND, zorder=9, linespacing=1.25,
                     path_effects=CHALK_STROKE))
                 y_n -= 0.057 * (txt_n.count("\n") + 1) + 0.035
         return []
@@ -764,18 +782,24 @@ def render_clip(ep: Episode, out_path: Path, T: dict, cfg: Config, header: str, 
     return out_path
 
 
-def text_card(out: Path, title: str, lines: list[str], cfg: Config, color=INK, kicker: str | None = None) -> Path:
+def text_card(out: Path, title: str, lines: list[str], cfg: Config, color=INK, kicker: str | None = None,
+              ratio: float | None = None, T: dict | None = None) -> Path:
     """Scheda: titolo condensato grande, frasi in serif, allineato a sinistra, nessun ornamento."""
     fig = plt.figure(figsize=(16, 9), facecolor=FRAME, dpi=120)
     y = 0.74
     if kicker:
-        _c(fig, 0.08, y + 0.07, kicker, 19, color=INK2, va="top")
-    _c(fig, 0.08, y, textwrap.fill(title, 42), 48, color=color, weight="semibold", va="top", linespacing=1.05)
+        _c(fig, 0.08, y + 0.07, kicker, M, color=INK2, va="top")
+    _c(fig, 0.08, y, textwrap.fill(title, 42), XXL, color=color, weight="semibold", va="top", linespacing=1.05)
     nl = textwrap.fill(title, 42).count("\n")
     y_line = y - 0.13 - 0.085 * nl
+    if ratio is not None and T is not None:
+        bx = fig.add_axes([0.08, y_line - 0.035, 0.42, 0.035])
+        _bar(bx, ratio, _level(ratio, T)[1])
+        _t(fig, 0.51, y_line - 0.0175, T["tick"], XS, color=INK2, va="center")
+        y_line -= 0.09
     for i, line in enumerate(lines):
         wrapped = textwrap.fill(line, 70)
-        _t(fig, 0.08, y_line, wrapped, 22, color=INK if i == 0 else INK2, va="top", linespacing=1.3)
+        _t(fig, 0.08, y_line, wrapped, L, color=INK if i == 0 else INK2, va="top", linespacing=1.3)
         y_line -= 0.052 * (wrapped.count("\n") + 1) + 0.025
     fig.savefig(out, facecolor=FRAME)
     plt.close(fig)
@@ -786,10 +810,10 @@ def compare_card(out: Path, ep: Episode, ref: Episode, T: dict, shot_rate: float
                  cfg: Config) -> Path:
     lang = T["lang"]
     fig = plt.figure(figsize=(16, 9), facecolor=FRAME, dpi=120)
-    _c(fig, 0.025, 0.955, T["compare"], 34, weight="semibold", va="top")
-    _t(fig, 0.975, 0.945, T["shots_rate"].format(p=100 * shot_rate, n=n_ref), 16, color=INK2, ha="right", va="top")
+    _c(fig, 0.025, 0.955, T["compare"], XL, weight="semibold", va="top")
+    _t(fig, 0.975, 0.945, T["shots_rate"].format(p=100 * shot_rate, n=n_ref), S, color=INK2, ha="right", va="top")
     for e, name, x0 in ((ep, T["ours"], 0.02), (ref, T["best"], 0.51)):
-        ax = fig.add_axes([x0, 0.20, 0.47, 0.62])
+        ax = fig.add_axes([x0, 0.25, 0.47, 0.57])
         draw_board(ax, e.st.pitch_length, e.st.pitch_width)
         t = e.t_freeze
         numd = e.players.drop_duplicates("id").set_index("id")["number"].to_dict()
@@ -797,16 +821,17 @@ def compare_card(out: Path, ep: Episode, ref: Episode, T: dict, shot_rate: float
         draw_scene(ax, e, t, T, numd, label=False)
         r = e.ratio[t]
         _, col = _level(r, T)
-        _t(fig, x0 + 0.005, 0.868, name, 16, color=INK2)
+        _t(fig, x0 + 0.005, 0.868, name, S, color=INK2)
         _team_pair(fig, x0 + 0.003, 0.842, e.def_name, e.def_kit, e.att_name, e.att_kit,
                    vs="contro" if lang == "it" else "against")
         out_shot = bool(e.event.lead_to_shot)
-        _c(fig, x0 + 0.465, 0.842, T["shot"] if out_shot else T["no_shot"], 19, color=RED if out_shot else GOOD,
-           weight="semibold", ha="right", va="center")
-        _c(fig, x0 + 0.005, 0.145, f"{T['space']}: {fmt_ratio(r, lang)} {T['the_normal']}", 20, color=col,
+        _outcome(fig, x0 + 0.465, 0.842, out_shot, T, M)
+        bx = fig.add_axes([x0 + 0.005, 0.150, 0.30, 0.022])
+        _bar(bx, r, col)
+        _c(fig, x0 + 0.005, 0.190, f"{T['space']}: {fmt_ratio(r, lang)} {T['the_normal']}", M, color=INK,
            weight="semibold")
         for q, c in enumerate(callouts(e, T)[:2]):
-            _t(fig, x0 + 0.005, 0.105 - q * 0.036, textwrap.shorten(c["text"], 78), 14, color=INK)
+            _t(fig, x0 + 0.005, 0.100 - q * 0.040, textwrap.shorten(c["text"], 78), S, color=INK2)
     fig.savefig(out, facecolor=FRAME)
     plt.close(fig)
     return out
@@ -854,7 +879,8 @@ def render_episode(res, data_root, cache_dir, event: pd.Series, out_dir: Path, l
              _sentence(T["shot"] if bool(event.lead_to_shot) else T["no_shot"])]
     if ref is not None:
         intro.append(_sentence(T["ref_line"].format(team=ref.def_name, r=fmt_ratio(float(ref.ratio[ref.t_freeze]), lang))))
-    parts = [_still(text_card(out_dir / f"{stem}_0intro.png", title, intro, cfg, kicker=header), 4.0, cfg)]
+    parts = [_still(text_card(out_dir / f"{stem}_0intro.png", title, intro, cfg, kicker=header,
+                              ratio=r_peak, T=T), 4.0, cfg)]
     key = out_dir / f"{stem}_keyframe.png"
     parts.append(render_clip(ep, out_dir / f"{stem}_1main.mp4", T, cfg, header, sub, keyframe=key))
     info = dict(match_id=int(event.match_id), event_id=event.event_id, minute=minute, defending=ep.def_name,

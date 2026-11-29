@@ -48,6 +48,11 @@ Ogni voce: cosa cambia, perche', e il numero che lo giustifica (o che lo smentis
   come corridoio rosso con freccia dalla palla. Inquadratura fissa sulla zona dell'azione, pedine
   sovrapposte separate nel disegno, legenda dei segni. Un solo font, IBM Plex Sans Condensed in tre
   pesi (licenza SIL OFL, incluso). Testi in **inglese** di default (`--lang it` resta disponibile).
+- Passata di leggibilita' (skill frontend-design e dataviz): una sola scala tipografica
+  (12/15/19/24/30/48 pt); testo sempre in inchiostro, colore solo sui segni; peggio/normale/meglio
+  come scala divergente validata (rosso, grigio, blu: separazione CVD 9.0, il verde di prima era
+  4.0); freccia rossa delle linee libere con bordo in gesso (rosso su verde misurava 1.03:1);
+  barra dello spazio concesso anche sulla scheda iniziale e su quella di confronto.
 - `drsframe video --top N`: gli N episodi piu' significativi di tutto il campionato
   (`highlights.pick_league_episodes`): critici (pericolo alto e risposta peggiore dell'attesa),
   con riferimento osservato, ordinati per pericolo x risposta; la scelta non guarda l'esito.
