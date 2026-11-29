@@ -38,6 +38,23 @@ Ogni voce: cosa cambia, perche', e il numero che lo giustifica (o che lo smentis
   stava dentro il package e non installava nulla). `requirements-lock.txt` con le versioni provate.
 - `drst` archiviato; il carico si calcola solo dentro drsframe (`load.py`).
 
+### Video per lo staff
+- Nuovo stile "lavagna dell'allenatore" (`staff_video.py`, regole in `DESIGN.md`, in inglese):
+  campo verde piatto, pedine nei **colori reali delle maglie** (da `match.json`) che cambiano solo
+  se si confondono con il campo, con il rosso delle linee libere o con l'altra squadra (distanza
+  percettiva < 150; nei dati aperti: Western Sydney, Western United, Macarthur, Brisbane). Il campo
+  risponde a una sola domanda, chi e' libero e chi lo segue: giocatori lontani dall'azione
+  sbiaditi, **accoppiamenti** come linea scura con la distanza vera, **linee di passaggio libere**
+  come corridoio rosso con freccia dalla palla. Inquadratura fissa sulla zona dell'azione, pedine
+  sovrapposte separate nel disegno, legenda dei segni. Un solo font, IBM Plex Sans Condensed in tre
+  pesi (licenza SIL OFL, incluso). Testi in **inglese** di default (`--lang it` resta disponibile).
+- `drsframe video --top N`: gli N episodi piu' significativi di tutto il campionato
+  (`highlights.pick_league_episodes`): critici (pericolo alto e risposta peggiore dell'attesa),
+  con riferimento osservato, ordinati per pericolo x risposta; la scelta non guarda l'esito.
+  Varieta': al massimo 2 per partita, 3 per squadra, 2 per tipo di attacco (senza questo limite
+  5 su 10 erano cross, il caso in cui la geometria solo rasoterra e' meno affidabile).
+  Top 10 di default: 8 partite, 7 squadre, 6 tipi di attacco, 5 tiri; montaggio di 5,6 minuti.
+
 ### Passaggio alto: provato, non risolto
 - 2.894 passaggi alti (18%), riconosciuti dalla z della palla (94% contro `high_pass`, 0,5% falsi
   allarmi); `high_pass` esiste solo sui riusciti, il 60% dei falliti e' alto.
