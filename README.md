@@ -6,11 +6,11 @@ Giuseppe Piccininni · Analytics Cup 2.0, Defensive Positioning · Video: <YouTu
 
 drsframe reads SkillCorner tracking data at 10 Hz and answers one question about every attack a team faces: how much space did this defence leave, compared with what an average A-League defence leaves against the same attack? The answer is a multiple of normal.
 
-In Figure 1, Melbourne City leave their #9 free and concede more than four times the normal space. The move ends in a shot. In another match, Auckland FC face a similar attack and leave 0.3 times.
+Figure 1 shows a ball carry near the box. Auckland FC leave over four times the normal space and the move ends in a shot. Against a similar attack in another match, CC Mariners leave 1.2 times and concede no shot.
 
-![Figure 1: Melbourne City v Macarthur, minute 1, coach's-board freeze frame](https://raw.githubusercontent.com/Peppone248/analytics_cup_2.0_drs/main/docs/figures/fig1_board.png)
+![Figure 1: same attack, two defences](https://raw.githubusercontent.com/Peppone248/analytics_cup_2.0_drs/main/docs/figures/fig1_two_responses.png)
 
-*Figure 1. Melbourne City v Macarthur, minute 1. The red corridor is a passing lane nobody covers.*
+*Figure 1. Left: Auckland FC v Melbourne Victory, minute 19. Right: the best observed response to a similar attack. Red arrow: open passing lane. Black tick: normal space.*
 
 The index is called DRF, which stands for Defensive Responsive Framework, with two channels: open passing lanes (DRF_opt) and space around the carrier (DRF_car). Each critical episode, a dangerous attack defended worse than expected, gets a coach's-board clip.
 
@@ -49,7 +49,7 @@ Most teams have 2 to 4 matches, so team scores are a monitoring signal, not a ra
 
 ## Limits
 
-- Association, not cause, from one league and one season. One SD of better response goes with about 14% lower odds of a shot after a run.
+- Association, not cause, from one league and one season.
 - One frame of defensive geometry does not predict the next shot (Table 1, first row). The signal appears when I judge the response to a whole attack.
 - Possession → shot is weaker: it helps in 9 of 20 matches and loses significance without Auckland FC (7 of the 20 matches, p = 0.14). Run → shot holds without them (OR 0.85, p = 0.02).
 - About 18% of passes are aerial. I model them with ground-ball geometry, tested two fixes with small gains, and left both out (`CHANGELOG.md`).
@@ -83,4 +83,4 @@ python DRS/drsframe/scripts/reproduce.py --data ../opendata/data/matches --place
 drsframe video --data ../opendata/data/matches --cache cache --out out/run --top 10
 ```
 
-Results land in `out/run/`; Figure 1 is the freeze frame `top06_2006229`. Each design choice, with its number, is in `DRS/drsframe/CHANGELOG.md`.
+Results land in `out/run/`; Figure 1 is the last card of the clip `top05_2017461.mp4`. Each design choice, with its number, is in `DRS/drsframe/CHANGELOG.md`.
