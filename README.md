@@ -8,7 +8,7 @@ drsframe reads SkillCorner tracking data at 10 Hz and answers one question about
 
 In Figure 1, Melbourne City leave their #9 free and concede more than four times the normal space. The move ends in a shot. In another match, Auckland FC face a similar attack and leave 0.3 times.
 
-![Figure 1](docs/figures/fig1_board.png)
+![Figure 1: Melbourne City v Macarthur, minute 1, coach's-board freeze frame](https://raw.githubusercontent.com/Peppone248/analytics_cup_2.0_drs/main/docs/figures/fig1_board.png)
 
 *Figure 1. Melbourne City v Macarthur, minute 1. The red corridor is a passing lane nobody covers.*
 
