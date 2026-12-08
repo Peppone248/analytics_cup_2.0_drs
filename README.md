@@ -4,83 +4,77 @@ Giuseppe Piccininni · Analytics Cup 2.0, Defensive Positioning · Video: <YouTu
 
 ## What I built
 
-drsframe reads SkillCorner tracking data at 10 Hz and answers one question about every attack a team faces: how much space did this defence leave, compared with what an average A-League defence leaves against the same attack? The answer is a multiple of normal.
-
-Figure 1 shows a ball carry near the box. Auckland FC leave over four times the normal space and the move ends in a shot. Against a similar attack in another match, CC Mariners leave 1.2 times and concede no shot.
+drsframe reads SkillCorner tracking data at 10 Hz and answers one question about every attack a team faces: how much space did this defence leave, compared with what an average A-League defence leaves against the same attack? The answer is a ratio: 1 is an average defence, 4 is four times its space.
 
 ![Figure 1: same attack, two defences](https://raw.githubusercontent.com/Peppone248/analytics_cup_2.0_drs/main/docs/figures/fig1_two_responses.png)
 
-*Figure 1. Left: Auckland FC v Melbourne Victory, minute 19. Right: the best observed response to a similar attack. Red arrow: open passing lane. Black tick: normal space.*
+*Figure 1. A ball carry near the box. Left: Auckland FC (v Melbourne Victory, minute 19) leave over four times the normal space and concede a shot. Right: CC Mariners, the best observed response to a similar attack, leave 1.2 times and concede none. Red arrow: open passing lane. Black tick: normal space.*
 
-The index is called DRF, which stands for Defensive Responsive Framework, with two channels: open passing lanes (DRF_opt) and space around the carrier (DRF_car). Each critical episode, a dangerous attack defended worse than expected, gets a coach's-board clip.
+The index is called DRF, which stands for Defensive Responsive Framework, with two channels: open passing lanes (DRF_opt) and space around the carrier (DRF_car).
 
 ## Why
 
-Shots and goals conceded judge a defence by what the attacker did next. A defence can leave a man free and get away with it, and another can defend well and still concede. Shots conceded are also the least stable team number I measured (split-half r over 12 teams: 0.36, against 0.72 for passing-lane coverage, 0.61 for DRF). I wanted to judge the response in every attack, shot or not.
+Shots conceded record what the attacker did next, not how the defence stood: a defence can leave a man free and get away with it. They are also the least stable team number I measured (split-half r over 12 teams: 0.36, against 0.73 for passing-lane coverage and 0.61 for DRF).
 
 ## How
 
-1. **Space conceded (X).** Time-to-intercept geometry gives, for each frame, the chance that a defender reaches each passing option and the carrier. Parameters come from the literature (reaction 0.7 s, top speed 7 m/s). Each uncovered option is valued with SkillCorner's EPV. X is the value left uncovered.
-2. **Average defence (X̂).** A gradient-boosting model (scikit-learn, Poisson loss) predicts X from the attack alone: ball, attackers' positions and velocities. It sees no defenders and is trained out of fold, grouped by match, so no match is judged by a model that saw it.
-3. **Response (R = X̂ − X).** Positive means better than an average defence. DRF is the mean of R over a team's attacks, weighted by danger (runs by xthreat, possessions by EPV).
+1. **Space conceded (X).** A time-to-intercept model [1, 2] (reaction time 0.7 s, top speed 7 m/s; 7.7 m/s measured here) gives the chance that a defender intercepts a pass to each teammate or reaches the carrier. A teammate is an option worth the EPV he adds [3, 4]: EPV at his position minus at the ball. X sums that value times the chance that no defender intercepts in time (the option is uncovered), plus the carrier's EPV times the chance that no defender reaches him within about 1.5 s.
+2. **Average defence (X̂).** A gradient-boosting model (scikit-learn, Poisson loss) predicts X from the attack alone (ball, attackers' positions and velocities), never the defenders. It is trained out of fold, grouped by match.
+3. **Response (R = X̂ − X).** Positive means better than an average defence (the figure shows X/X̂). DRF is the mean of R over a team's attacks, weighted by danger. An attack is a possession or an off-ball run (SkillCorner dynamic events [4]); danger is the EPV at the possession's start, or the run's xthreat. I take its log, standardise it per event type (z) and weight by Φ(z), the normal CDF (0.5 for an average attack, 0.98 at z = 2). A critical episode has z > 1 and R < 0.
 
-R is measured in the second before an attack starts, and shots never enter the formulas. I only use them to test it.
+The tests use R from the two seconds before an attack starts, so shots cannot leak into it.
 
 ## Does it work?
 
-| Test (20 matches, 27,982 attacks) | Result |
-|---|---|
-| Frame level: does space add to attack context when predicting a shot within 5 s? | No: ΔAUROC +0.0007 (95% CI −0.0007 to +0.0020) |
-| Response before a run → shot (9,869 runs) | OR 0.86 per SD, p = 0.001 |
-| Passing-lane channel only | OR 0.90, p = 0.001; no effect on being targeted (0.99) or receiving (0.98) |
-| Carrier channel → ball loss (18,040 possessions) | OR 1.24 per SD, p = 8e-9 |
-| Placebo: same team's defence from 90 s / 300 s earlier | OR 1.00 / 1.01, p = 0.99 / 0.91 |
-| Leave-one-match-out, run → shot | Response improves log-loss in 14 of 20 matches |
+20 matches, 27,982 attacks. OR: odds ratio per SD of better-than-expected response at equal danger (and run subtype); below 1 means fewer shots.
 
-*Table 1. Logistic regressions with danger and subtype controls, standard errors clustered by match. Source: `out/run/validation*.csv`, `out/run/placebo/`.*
+| Test | Compared with | Result |
+|---|---|---|
+| Shot within 5 s, any frame | Attack context alone (AUROC 0.93) | ΔAUROC +0.0005 (95% CI −0.0007 to +0.0017) |
+| Run → shot (9,869 runs) | Equal-danger runs | OR 0.86, p = 0.001 |
+| Lane channel, run → shot | Same | OR 0.90 (p = 0.002); targeted 0.99; received 0.98 |
+| Carrier channel → turnover (18,040 possessions) | Equal-danger possessions | OR 1.24, p = 6e-9 |
+| Placebo: defence from 90 s / 300 s earlier, run → shot | Real defence (OR 0.86) | OR 1.00 / 1.01, p = 0.99 / 0.91 |
+| Leave-one-match-out, run → shot | Danger and subtype only | Better log-loss in 14/20 matches |
+
+*Table 1. Logistic regressions, errors clustered by match. Turnover: the attackers lose the ball.*
 
 ## What it means
 
-The channels do different jobs. Pressing the carrier wins the ball (odds of a loss +24% per SD). Covering lanes cuts shots after runs (odds −10% per SD). They are almost uncorrelated (r = 0.04), so a staff can measure and train them separately.
+Pressure on the carrier and lane coverage do different jobs. Per SD of better pressure, the odds that the attackers lose the ball rise 24%; per SD of better lane coverage, the odds of a shot after a run fall 10%, with no effect on turnovers (OR 1.01). The channels are almost uncorrelated (r = 0.04).
 
-Each of the 1,648 critical episodes comes with a clip, a freeze frame at the moment of most space, and the same attack as defended by the team with the best observed response (another match, at least five analogues, nothing simulated).
-
-Most teams have 2 to 4 matches, so team scores are a monitoring signal, not a ranking.
+`drsframe run` writes `attacks_ranked.csv`: one row per attack with danger z, R and a critical flag (about 1,650). `drsframe video` shows each critical episode next to the highest-R attack among analogues: same event type and subtype, similar attacking context, X̂ within a factor 1.5, another match and team, at least five candidates.
 
 ## Limits
 
-- Association, not cause, from one league and one season.
-- One frame of defensive geometry does not predict the next shot (Table 1, first row). The signal appears when I judge the response to a whole attack.
-- Possession → shot is weaker: it helps in 9 of 20 matches and loses significance without Auckland FC (7 of the 20 matches, p = 0.14). Run → shot holds without them (OR 0.85, p = 0.02).
-- About 18% of passes are aerial. I model them with ground-ball geometry, tested two fixes with small gains, and left both out (`CHANGELOG.md`).
-- Physical parameters come from the literature; fitting them to pass data made team scores less stable.
+- Association, not cause, from one league and one season. Most teams have 2 to 4 matches, so team scores monitor, they do not rank.
+- Attack context alone predicts shots well (AUROC 0.93), so one frame of defensive space adds nothing (Table 1, row 1). The signal appears when R is averaged over the two seconds before an attack.
+- About 18% of passes are aerial and use ground-ball geometry (`CHANGELOG.md`).
 
 ## Open source and reuse
 
-MIT licence, `pip install -e .`. The code for X, X̂, R and DRF works on a plain `MatchData` object. Only the loaders (`io.py`), the EPV surface (`value.py`) and the event tables (`events.py`) are SkillCorner-specific, so another provider needs new versions of those three. I have not tried one.
-
-I used only SkillCorner open data (A-League 2024/25) and no proprietary software. The video font (IBM Plex Sans Condensed) is bundled under the SIL OFL.
+MIT licence, `pip install -e .`. The core (X, X̂, R, DRF) works on a plain `MatchData` object; only `io.py`, `value.py` (EPV surface) and `events.py` are SkillCorner-specific, and I have not tried another provider. I used only SkillCorner open data and no proprietary software.
 
 ## Reproduce
 
-Python 3.10 or later (reproduced on 3.13), Git with Git LFS, about 3 GB of disk, ffmpeg for video.
+Python 3.10 or later (reproduced on 3.13), Git LFS, ffmpeg for video.
 
 ```bash
 git clone https://github.com/SkillCorner/opendata.git
 cd opendata && git lfs install && git lfs pull && cd ..
-
 git clone https://github.com/Peppone248/analytics_cup_2.0_drs.git
 cd analytics_cup_2.0_drs
-python -m venv .venv
-# Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
-pip install -r requirements-lock.txt
-pip install -e .
-
-# pipeline, validation, placebo, figures, tests (5-15 min, placebo doubles it)
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements-lock.txt && pip install -e .
 python DRS/drsframe/scripts/reproduce.py --data ../opendata/data/matches --placebo --tests
-
-# clips and freeze frames of the ten top episodes
 drsframe video --data ../opendata/data/matches --cache cache --out out/run --top 10
 ```
 
-Results land in `out/run/`; Figure 1 is the last card of the clip `top05_2017461.mp4`. Each design choice, with its number, is in `DRS/drsframe/CHANGELOG.md`.
+Results are in `out/run/`. Figure 1 is the last card of `top05_2017461.mp4`.
+
+## References
+
+1. W. Spearman, "Beyond Expected Goals", MIT Sloan Sports Analytics Conference, 2018.
+2. J. Bekkers, "Pressing Intensity: An Intuitive Measure for Pressing in Soccer", arXiv:2501.04712, 2025.
+3. J. Fernández, L. Bornn, D. Cervone, "A framework for the fine-grained evaluation of the instantaneous expected value of soccer possessions", Machine Learning 110, 2021.
+4. SkillCorner open data and EPV documentation, github.com/SkillCorner/opendata.
