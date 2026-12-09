@@ -30,11 +30,13 @@ The tests use R from the two seconds before an attack starts, so shots cannot le
 
 ![Figure 2: real defence against placebo](https://raw.githubusercontent.com/Peppone248/analytics_cup_2.0_drs/main/docs/figures/fig2_real_vs_placebo.png)
 
-*Figure 2. Odds ratio per SD of better-than-expected response, at equal danger (and run subtype). Placebo: the same attack against the defenders' positions from 90 s or 300 s earlier. Every effect returns to about 1. Turnover: the attackers lose the ball.*
+*Figure 2. Odds ratio per SD of better-than-expected response, at equal danger (and run subtype). Placebo: same attack, team and match, with the defenders' positions from 90 s or 300 s earlier. Turnover: the attackers lose the ball.*
 
-Three more checks. The geometry alone works: a target's coverage before the kick predicts who touches the ball first (AUROC 0.87, 14,925 passes). Leaving each match out in turn, R improves run → shot log-loss in 14 of 20. One frame adds nothing: attack context already predicts a shot within 5 s (AUROC 0.93), and the defence adds ΔAUROC +0.0005 (95% CI −0.0007 to +0.0017).
+The geometry alone works: a target's coverage before the kick predicts who touches the ball first (AUROC 0.87, 14,925 passes). Leaving each match out in turn, R improves run → shot log-loss in 14 of 20. One frame adds nothing: attack context already predicts a shot within 5 s (AUROC 0.93), and the defence adds ΔAUROC +0.0005 (95% CI −0.0007 to +0.0017).
 
 ## What it means
+
+The signal lies in where the defence stood at that moment. Team quality, match context and the attack itself are unchanged in the placebo, yet every effect returns to about 1 (Figure 2).
 
 Pressure on the carrier wins the ball back (+24% odds of a turnover per SD); lane coverage prevents shots after runs (−10%) without changing who receives the ball. The two channels are almost uncorrelated (r = 0.04).
 
@@ -43,7 +45,6 @@ Pressure on the carrier wins the ball back (+24% odds of a turnover per SD); lan
 ## Limits
 
 - Association only, from one league and one season. Most teams have 2 to 4 matches, too few to rank them by score.
-- Attack context alone predicts shots well (AUROC 0.93), so the signal appears only when R is averaged over the two seconds before an attack.
 - About 18% of passes are aerial and use ground-ball geometry (`CHANGELOG.md`).
 
 ## Open source and reuse
