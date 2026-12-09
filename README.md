@@ -4,51 +4,46 @@ Giuseppe Piccininni · Analytics Cup 2.0, Defensive Positioning · Video: <YouTu
 
 ## What I built
 
-drsframe reads SkillCorner tracking data at 10 Hz and answers one question about every attack a team faces: how much space did this defence leave, compared with what an average A-League defence leaves against the same attack? The answer is a ratio: 1 is an average defence, 4 is four times its space.
+drsframe or DRF reads SkillCorner tracking data at 10 Hz and answers one question about every attack a team faces: how much space did this defence leave, compared with what an average A-League defence leaves against the same attack? The answer is a ratio, where 1 is an average defence and 4 is four times its space.
 
 ![Figure 1: same attack, two defences](https://raw.githubusercontent.com/Peppone248/analytics_cup_2.0_drs/main/docs/figures/fig1_two_responses.png)
 
 *Figure 1. A ball carry near the box. Left: Auckland FC (v Melbourne Victory, minute 19) leave over four times the normal space and concede a shot. Right: CC Mariners, the best observed response to a similar attack, leave 1.2 times and concede none. Red arrow: open passing lane. Black tick: normal space.*
 
-The index is called DRF, which stands for Defensive Responsive Framework, with two channels: open passing lanes (DRF_opt) and space around the carrier (DRF_car).
+The index is called DRF, which stands for Defensive Response Framework, with two channels: open passing lanes (DRF_opt) and space around the carrier (DRF_car).
 
 ## Why
 
-Shots conceded record what the attacker did next, not how the defence stood: a defence can leave a man free and get away with it. They are also the least stable team number I measured (split-half r over 12 teams: 0.36, against 0.73 for passing-lane coverage and 0.61 for DRF).
+Shots conceded depend on what the attacker does next, so a defence can leave a man free and get away with it. They also track how strong the opponent is: across 39 team-matches, shots conceded rise with the opponent's attacking danger measured in its other matches (Spearman ρ = +0.37, p = 0.02), DRF does not (+0.07). And they are the least stable team number I measured (split-half r over 12 teams: 0.36, against 0.73 for passing-lane coverage and 0.61 for DRF).
 
 ## How
 
 1. **Space conceded (X).** A time-to-intercept model [1, 2] (reaction time 0.7 s, top speed 7 m/s; 7.7 m/s measured here) gives the chance that a defender intercepts a pass to each teammate or reaches the carrier. A teammate is an option worth the EPV he adds [3, 4]: EPV at his position minus at the ball. X sums that value times the chance that no defender intercepts in time (the option is uncovered), plus the carrier's EPV times the chance that no defender reaches him within about 1.5 s.
-2. **Average defence (X̂).** A gradient-boosting model (scikit-learn, Poisson loss) predicts X from the attack alone (ball, attackers' positions and velocities), never the defenders. It is trained out of fold, grouped by match.
-3. **Response (R = X̂ − X).** Positive means better than an average defence (the figure shows X/X̂). DRF is the mean of R over a team's attacks, weighted by danger. An attack is a possession or an off-ball run (SkillCorner dynamic events [4]); danger is the EPV at the possession's start, or the run's xthreat. I take its log, standardise it per event type (z) and weight by Φ(z), the normal CDF (0.5 for an average attack, 0.98 at z = 2). A critical episode has z > 1 and R < 0.
+2. **Average defence (X̂).** A gradient-boosting model (scikit-learn, Poisson loss) predicts X from the attack alone (ball, attackers' positions and velocities), never the defenders. It is trained out of fold, grouped by match. Neither the EPV surface nor X̂ sees the defenders: they enter only through the interception model, so R is the defence's share. SkillCorner's phase is left out because it is labelled after the fact.
+3. **Response (R = X̂ − X).** Positive means better than an average defence (Figure 1 shows X/X̂). DRF is the mean of R over a team's attacks, weighted by danger. An attack is a possession or an off-ball run (SkillCorner dynamic events [4]); danger is the EPV at the possession's start, or the run's xthreat. I take its log, standardise it per event type (z) and weight by Φ(z), the normal CDF. A critical episode has z > 1 and R < 0.
 
 The tests use R from the two seconds before an attack starts, so shots cannot leak into it.
 
 ## Does it work?
 
-20 matches, 27,982 attacks. OR: odds ratio per SD of better-than-expected response at equal danger (and run subtype); below 1 means fewer shots.
+20 matches, 27,982 attacks; logistic regressions with errors clustered by match.
 
-| Test | Compared with | Result |
-|---|---|---|
-| Shot within 5 s, any frame | Attack context alone (AUROC 0.93) | ΔAUROC +0.0005 (95% CI −0.0007 to +0.0017) |
-| Run → shot (9,869 runs) | Equal-danger runs | OR 0.86, p = 0.001 |
-| Lane channel, run → shot | Same | OR 0.90 (p = 0.002); targeted 0.99; received 0.98 |
-| Carrier channel → turnover (18,040 possessions) | Equal-danger possessions | OR 1.24, p = 6e-9 |
-| Placebo: defence from 90 s / 300 s earlier, run → shot | Real defence (OR 0.86) | OR 1.00 / 1.01, p = 0.99 / 0.91 |
-| Leave-one-match-out, run → shot | Danger and subtype only | Better log-loss in 14/20 matches |
+![Figure 2: real defence against placebo](https://raw.githubusercontent.com/Peppone248/analytics_cup_2.0_drs/main/docs/figures/fig2_real_vs_placebo.png)
 
-*Table 1. Logistic regressions, errors clustered by match. Turnover: the attackers lose the ball.*
+*Figure 2. Odds ratio per SD of better-than-expected response, at equal danger (and run subtype). Placebo: the same attack against the defenders' positions from 90 s or 300 s earlier. Every effect returns to about 1. Turnover: the attackers lose the ball.*
+
+Three more checks. The geometry alone works: a target's coverage before the kick predicts who touches the ball first (AUROC 0.87, 14,925 passes). Leaving each match out in turn, R improves run → shot log-loss in 14 of 20. One frame adds nothing: attack context already predicts a shot within 5 s (AUROC 0.93), and the defence adds ΔAUROC +0.0005 (95% CI −0.0007 to +0.0017).
 
 ## What it means
 
-Pressure on the carrier and lane coverage do different jobs. Per SD of better pressure, the odds that the attackers lose the ball rise 24%; per SD of better lane coverage, the odds of a shot after a run fall 10%, with no effect on turnovers (OR 1.01). The channels are almost uncorrelated (r = 0.04).
+Pressure on the carrier wins the ball back (+24% odds of a turnover per SD); lane coverage prevents shots after runs (−10%) without changing who receives the ball. The two channels are almost uncorrelated (r = 0.04).
 
 `drsframe run` writes `attacks_ranked.csv`: one row per attack with danger z, R and a critical flag (about 1,650). `drsframe video` shows each critical episode next to the highest-R attack among analogues: same event type and subtype, similar attacking context, X̂ within a factor 1.5, another match and team, at least five candidates.
 
 ## Limits
 
-- Association, not cause, from one league and one season. Most teams have 2 to 4 matches, so team scores monitor, they do not rank.
-- Attack context alone predicts shots well (AUROC 0.93), so one frame of defensive space adds nothing (Table 1, row 1). The signal appears when R is averaged over the two seconds before an attack.
+- Association only, from one league and one season. Most teams have 2 to 4 matches, too few to rank them by score.
+- Attack context alone predicts shots well (AUROC 0.93), so the signal appears only when R is averaged over the two seconds before an attack.
 - About 18% of passes are aerial and use ground-ball geometry (`CHANGELOG.md`).
 
 ## Open source and reuse
